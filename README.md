@@ -55,14 +55,14 @@ may not open in every reader. Protect anything sensitive again from the original
 
 ## Building
 
-You need Windows and the [.NET 10 SDK][dotnet].
+You need the [.NET 10 SDK][dotnet]. The app only runs on Windows, but you can build and test it on macOS or Linux too.
 
 ```
 dotnet build src/PdfEncryptor.slnx
 dotnet test --solution src/PdfEncryptor.slnx
 ```
 
-To create an `.exe` that runs without installing .NET:
+To create a Windows `.exe` that runs without installing .NET:
 
 ```
 dotnet publish src/PdfEncryptor.UI -c Release -r win-x64 --self-contained -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o publish
