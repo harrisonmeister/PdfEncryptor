@@ -1,0 +1,5 @@
+<Solution>
+  <Project Path="PdfEncryptor.Core/PdfEncryptor.Core.csproj" />
+  <Project Path="PdfEncryptor.Tests/PdfEncryptor.Tests.csproj" />
+  <Project Path="PdfEncryptor.UI/PdfEncryptor.UI.csproj" />
+</Solution>

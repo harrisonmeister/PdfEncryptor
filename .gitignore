@@ -67,3 +67,4 @@ BuildTemp/
 Received*.xml
 /paket-files
 .axoCover
+/publish/
