@@ -59,7 +59,9 @@ public sealed class PdfProtectorTests : IDisposable
     }
 
     private static PdfDocument Open(string path, string password) =>
-        new(new PdfReader(path, new ReaderProperties().SetPassword(Encoding.UTF8.GetBytes(password))));
+        new(new PdfReader(
+            new MemoryStream(File.ReadAllBytes(path)),
+            new ReaderProperties().SetPassword(Encoding.UTF8.GetBytes(password))));
 
     private PdfProtectionRequest Request() =>
         new() { InputPath = _input, OutputPath = _output, Password = Password };
