@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <PackageReference Include="itext" Version="9.8.1.1" />
+    <!-- Not referenced in code, but iText needs it at runtime to encrypt. -->
+    <PackageReference Include="itext.bouncy-castle-adapter" Version="9.8.1.1" />
+  </ItemGroup>
+
+</Project>

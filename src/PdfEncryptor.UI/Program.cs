@@ -1,7 +1,7 @@
-﻿/*
+/*
     This file is part of the PdfEncryptor.UI, providing a user-friendly
-    interface to encrypting pdfs, utilizing the iTextSharp PDF library.
-    Copyright (c) 2018 Mark Harrison.
+    interface to encrypting pdfs, utilizing the iText PDF library.
+    Copyright (c) 2018-2026 Mark Harrison.
     Contact via https://github.com/harrisonmeister/PdfEncryptor/issues
 
     This program is free software: you can redistribute it and/or modify
@@ -15,27 +15,23 @@
     GNU Affero General Public License for more details.
 
     You should have received a copy of the GNU Affero General Public License
-    along with this program. If not, see <http://www.gnu.org/licenses/>
+    along with this program. If not, see <https://www.gnu.org/licenses/>
 
-    This library makes use of the iTextSharp PDF library.
-    See http://itextpdf.com/terms-of-use/ for their license information.
+    This library makes use of the iText PDF library.
+    See https://itextpdf.com/how-buy/AGPLv3-license for their license information.
  */
 
-using System;
-using System.Windows.Forms;
-namespace PdfEncryptor.UI
+namespace PdfEncryptor.UI;
+
+internal static class Program
 {
-    static class Program
+    /// <summary>
+    /// The main entry point for the application.
+    /// </summary>
+    [STAThread]
+    private static void Main()
     {
-        /// <summary>
-        /// The main entry point for the application.
-        /// </summary>
-        [STAThread]
-        static void Main()
-        {
-            Application.EnableVisualStyles();
-            Application.SetCompatibleTextRenderingDefault(false);
-            Application.Run(new PdfEncryptorUI());
-        }
+        ApplicationConfiguration.Initialize();
+        Application.Run(new PdfEncryptorUI());
     }
 }

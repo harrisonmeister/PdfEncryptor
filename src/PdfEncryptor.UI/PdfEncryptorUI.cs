@@ -1,7 +1,7 @@
-﻿/*
+/*
     This file is part of the PdfEncryptor.UI, providing a user-friendly
-    interface to encrypting pdfs, utilizing the iTextSharp PDF library.
-    Copyright (c) 2018 Mark Harrison.
+    interface to encrypting pdfs, utilizing the iText PDF library.
+    Copyright (c) 2018-2026 Mark Harrison.
     Contact via https://github.com/harrisonmeister/PdfEncryptor/issues
 
     This program is free software: you can redistribute it and/or modify
@@ -15,254 +15,174 @@
     GNU Affero General Public License for more details.
 
     You should have received a copy of the GNU Affero General Public License
-    along with this program. If not, see <http://www.gnu.org/licenses/>
+    along with this program. If not, see <https://www.gnu.org/licenses/>
 
-    This library makes use of the iTextSharp PDF library.
-    See http://itextpdf.com/terms-of-use/ for their license information.
+    This library makes use of the iText PDF library.
+    See https://itextpdf.com/how-buy/AGPLv3-license for their license information.
  */
 
-using System;
-using System.IO;
-using System.Windows.Forms;
-using iTextSharp.text.exceptions;
-using iTextSharp.text.pdf;
-using System.Drawing;
+using PdfEncryptor.Core;
 
-namespace PdfEncryptor.UI
+namespace PdfEncryptor.UI;
+
+public partial class PdfEncryptorUI : Form
 {
-    public partial class PdfEncryptorUI : Form
+    // Where to suggest saving. Empty means beside the input file.
+    private string _outputFolder = "";
+
+    // The last output path this form filled in, so it can be updated without touching one the user typed.
+    private string _suggestedOutputPath = "";
+
+    public PdfEncryptorUI()
     {
-        public PdfEncryptorUI()
+        InitializeComponent();
+    }
+
+    private void PdfEncryptorUI_Load(object? sender, EventArgs e)
+    {
+        var (settings, error) = AppSettings.Load(AppContext.BaseDirectory);
+        if (error != null)
         {
-            InitializeComponent();
+            Log(error, true);
         }
 
-        private void button_output_folder_Click(object sender, EventArgs e)
-        {
-            DialogResult result = output_folder_browser_dialog.ShowDialog();
-            if (result == DialogResult.OK)
-            {
-                var path = output_folder_browser_dialog.SelectedPath;
+        allowEditCheckBox.Checked = settings.AllowEdit;
+        allowCopyCheckBox.Checked = settings.AllowCopy;
+        allowFillInCheckBox.Checked = settings.AllowFillIn;
+        allowAssemblyCheckBox.Checked = settings.AllowAssembly;
+        allowAnnotationsCheckBox.Checked = settings.AllowAnnotations;
 
-                if (!string.IsNullOrWhiteSpace(inputpdf_path.Text) && File.Exists(inputpdf_path.Text))
-                {
-                    var inputNoExt = Path.GetFileNameWithoutExtension(inputpdf_path.Text);
-                    var output = Path.Combine(path, inputNoExt + ".pdf");
-                    if (output.Equals(inputpdf_path.Text, StringComparison.InvariantCultureIgnoreCase))
-                    {
-                        Log($"Input filename cannot be same as output filename. Automatically changing..");
-                        output = Path.Combine(path, inputNoExt + $"-protected.pdf");
-                    }
-                    outputpdf_path.Text = output;
-                }
-                else
-                {
-                    outputpdf_path.Text = Path.Combine(path, $"PdfEncryptor-{DateTime.Now.ToString("yyyyMMdd-HHmmss")}.pdf");
-                    Log($"Output filename auto-generated", false);
-                }
-            }
+        aes256RadioButton.Checked = settings.Encryption != EncryptionMode.Aes128Compatibility;
+        aes128RadioButton.Checked = settings.Encryption == EncryptionMode.Aes128Compatibility;
+
+        _outputFolder = settings.OutputFolder;
+        if (!string.IsNullOrWhiteSpace(settings.InputFile))
+        {
+            inputPathTextBox.Text = settings.InputFile;
+            SuggestOutputPath();
+        }
+    }
+
+    private void inputFileButton_Click(object? sender, EventArgs e)
+    {
+        if (inputFileDialog.ShowDialog() == DialogResult.OK)
+        {
+            inputPathTextBox.Text = inputFileDialog.FileName;
+            SuggestOutputPath();
+        }
+    }
+
+    private void outputFolderButton_Click(object? sender, EventArgs e)
+    {
+        if (outputFolderDialog.ShowDialog() == DialogResult.OK)
+        {
+            _outputFolder = outputFolderDialog.SelectedPath;
+            var name = string.IsNullOrWhiteSpace(inputPathTextBox.Text)
+                ? $"PdfEncryptor-{DateTime.Now:yyyyMMdd-HHmmss}"
+                : Path.GetFileNameWithoutExtension(inputPathTextBox.Text) + "-protected";
+
+            _suggestedOutputPath = Path.Combine(_outputFolder, name + ".pdf");
+            outputPathTextBox.Text = _suggestedOutputPath;
+        }
+    }
+
+    private void SuggestOutputPath()
+    {
+        if (!string.IsNullOrWhiteSpace(outputPathTextBox.Text) && outputPathTextBox.Text != _suggestedOutputPath)
+        {
+            return;
         }
 
-        private void button_inputpdf_file_Click(object sender, EventArgs e)
+        var folder = string.IsNullOrWhiteSpace(_outputFolder)
+            ? Path.GetDirectoryName(inputPathTextBox.Text) ?? ""
+            : _outputFolder;
+
+        _suggestedOutputPath = Path.Combine(folder, Path.GetFileNameWithoutExtension(inputPathTextBox.Text) + "-protected.pdf");
+        outputPathTextBox.Text = _suggestedOutputPath;
+    }
+
+    private async void protectButton_Click(object? sender, EventArgs e)
+    {
+        var request = new PdfProtectionRequest
         {
-            DialogResult result = input_file_open_dialog.ShowDialog();
-            if (result == DialogResult.OK)
+            InputPath = inputPathTextBox.Text.Trim(),
+            OutputPath = outputPathTextBox.Text.Trim(),
+            Password = passwordTextBox.Text,
+            Mode = aes128RadioButton.Checked ? EncryptionMode.Aes128Compatibility : EncryptionMode.Aes256,
+            AllowEdit = allowEditCheckBox.Checked,
+            AllowCopy = allowCopyCheckBox.Checked,
+            AllowFillIn = allowFillInCheckBox.Checked,
+            AllowAssembly = allowAssemblyCheckBox.Checked,
+            AllowAnnotations = allowAnnotationsCheckBox.Checked
+        };
+
+        protectButton.Enabled = false;
+        try
+        {
+            PdfProtector.Validate(request);
+
+            if (passwordTextBox.Text != confirmPasswordTextBox.Text)
             {
-                inputpdf_path.Text = input_file_open_dialog.FileName;
-                if (string.IsNullOrWhiteSpace(outputpdf_path.Text))
-                {
-                    var inputNoExt = Path.GetFileNameWithoutExtension(inputpdf_path.Text);
-                    var output = Path.Combine(Path.GetDirectoryName(inputpdf_path.Text), inputNoExt + "-protected.pdf");
-                    outputpdf_path.Text = output;
-                    Log($"Output filename auto-generated from input filename", false);
-                }
+                Log("The passwords don't match", true);
+                return;
+            }
+
+            if (File.Exists(request.OutputPath) && !ConfirmOverwrite(request.OutputPath))
+            {
+                Log("Cancelled, the existing file was not changed");
+                return;
+            }
+
+            var result = await Task.Run(() => PdfProtector.Protect(request));
+
+            Log($"Password protected: {request.InputPath} to file: {request.OutputPath}");
+            if (result.SignatureInvalidated)
+            {
+                Log("The input file was digitally signed. Signatures are not valid in the protected copy", true);
+            }
+
+            if (request.Password.Length < PasswordRules.RecommendedLength)
+            {
+                Log($"The password is short. Use {PasswordRules.RecommendedLength} or more characters for anything sensitive", true);
             }
         }
-
-        private void PdfEncryptorUI_Load(object sender, EventArgs e)
+        catch (PdfProtectionException ex)
         {
-            // Re-load settings from Config
-            var appSettings = System.Configuration.ConfigurationManager.AppSettings;
+            Log(ex.Message, true);
+        }
+        catch (Exception ex)
+        {
+            // An exception escaping an async void handler would close the app.
+            Log($"Unexpected error: {ex.Message}", true);
+        }
+        finally
+        {
+            protectButton.Enabled = true;
+        }
+    }
 
-            var allowEdit = appSettings["AllowEdit"];
-            if (!string.IsNullOrWhiteSpace(allowEdit))
-            {
-                var parse = bool.TryParse(allowEdit, out var result);
-                pdf_option_edit.Checked = parse && result;
-            }
+    private bool ConfirmOverwrite(string path)
+    {
+        return MessageBox.Show(
+            this,
+            $"{path} already exists. Replace it?",
+            "Replace file",
+            MessageBoxButtons.YesNo,
+            MessageBoxIcon.Warning,
+            MessageBoxDefaultButton.Button2) == DialogResult.Yes;
+    }
 
-            var allowCopy = appSettings["AllowCopy"];
-            if (!string.IsNullOrWhiteSpace(allowCopy))
-            {
-                var parse = bool.TryParse(allowCopy, out var result);
-                pdf_option_copy.Checked = parse && result;
-            }
+    private void Log(string message, bool isError = false)
+    {
+        var item = new ListViewItem(DateTime.Now.ToString("HH:mm:ss.fff"));
+        item.SubItems.Add(message);
+        item.ToolTipText = message;
 
-            var allowFillIn = appSettings["AllowFillIn"];
-            if (!string.IsNullOrWhiteSpace(allowFillIn))
-            {
-                var parse = bool.TryParse(allowFillIn, out var result);
-                pdf_option_fillin.Checked = parse && result;
-            }
-
-            var allowAssembly = appSettings["AllowAssembly"];
-            if (!string.IsNullOrWhiteSpace(allowAssembly))
-            {
-                var parse = bool.TryParse(allowAssembly, out var result);
-                pdf_option_assembly.Checked = parse && result;
-            }
-
-            var allowAnnotation = appSettings["AllowAnnotations"];
-            if (!string.IsNullOrWhiteSpace(allowAnnotation))
-            {
-                var parse = bool.TryParse(allowAnnotation, out var result);
-                pdf_option_modify_annotations.Checked = parse && result;
-            }
-
-            var aes256 = appSettings["Encryption_AES256"];
-            if (!string.IsNullOrWhiteSpace(aes256))
-            {
-                var parse = bool.TryParse(aes256, out var result);
-                aes_encryption_level_256.Checked = parse && result;
-            }
-
-            var input = appSettings["input_file"];
-            if (!string.IsNullOrWhiteSpace(input))
-            {
-                inputpdf_path.Text = input;
-            }
-
-            var outputFolder = appSettings["input_file"];
-            if (!string.IsNullOrWhiteSpace(input))
-            {
-                inputpdf_path.Text = input;
-            }
+        if (isError)
+        {
+            item.ForeColor = Color.Firebrick;
         }
 
-        private void button_pdf_go_Click(object sender, EventArgs e)
-        {
-            PdfReader pdfReader = null;
-
-            if (string.IsNullOrWhiteSpace(inputpdf_path.Text))
-            {
-                Log($"input filename is empty", true);
-                return;
-            }
-
-            if (string.IsNullOrWhiteSpace(outputpdf_path.Text))
-            {
-                Log($"output filename is empty", true);
-                return;
-            }
-
-            if (!outputpdf_path.Text.EndsWith("pdf", StringComparison.InvariantCultureIgnoreCase))
-            {
-                Log($"output filename doesnt end in \".pdf\"", true);
-                return;
-            }
-
-            if (outputpdf_path.Text.Equals(inputpdf_path.Text, StringComparison.InvariantCultureIgnoreCase))
-            {
-                Log($"Input filename cannot be same as output filename", true);
-                return;
-            }
-
-            if (!File.Exists(inputpdf_path.Text))
-            {
-                Log($"input file cant be found", true);
-                return;
-            }
-
-            if (File.Exists(outputpdf_path.Text))
-            {
-                Log($"output filename already exists, contents will be overwritten", false);
-            }
-
-            var file = Path.GetFileName(inputpdf_path.Text);
-
-            try
-            {
-                pdfReader = new PdfReader(inputpdf_path.Text);
-            }
-            catch (BadPasswordException)
-            {
-                Log($"File: {file} already encrypted, skipping protection", false);
-                return;
-            }
-
-            if (string.IsNullOrWhiteSpace(pdf_password.Text))
-            {
-                Log($"No password chosen!", true);
-                return;
-            }
-
-            try
-            {
-                int permissions = PdfWriter.AllowDegradedPrinting | PdfWriter.AllowPrinting | PdfWriter.AllowScreenReaders;
-
-                if (pdf_option_edit.Checked)
-                {
-                    permissions = permissions | PdfWriter.AllowModifyContents;
-                }
-
-                if (pdf_option_copy.Checked)
-                {
-                    permissions = permissions | PdfWriter.AllowCopy;
-                }
-
-                if (pdf_option_fillin.Checked)
-                {
-                    permissions = permissions | PdfWriter.AllowFillIn;
-                }
-
-                if (pdf_option_modify_annotations.Checked)
-                {
-                    permissions = permissions | PdfWriter.AllowModifyAnnotations;
-                }
-
-                if (pdf_option_assembly.Checked)
-                {
-                    permissions = permissions | PdfWriter.AllowAssembly;
-                }
-
-                int encryption = PdfWriter.ENCRYPTION_AES_128;
-
-                if (aes_encryption_level_256.Checked)
-                {
-                    encryption = PdfWriter.ENCRYPTION_AES_256;
-                }
-
-                // Encrypt
-                using (Stream output = new FileStream(outputpdf_path.Text, FileMode.Create, FileAccess.Write, FileShare.None))
-                {
-                    iTextSharp.text.pdf.PdfEncryptor.Encrypt(pdfReader, output, encryption, pdf_password.Text, null, permissions);
-                }
-                Log($"Password protected: {inputpdf_path.Text} to file: {outputpdf_path.Text}");
-            }
-            catch (Exception ex)
-            {
-                Log($"Error generating file: {Path.GetFileName(outputpdf_path.Text)} - {ex.Message}", true);
-            }
-        }
-
-        private void Log(string message, bool isError = false)
-        {
-            var lvi = new ListViewItem();
-            var subItem = new ListViewItem.ListViewSubItem();
-
-            if (isError)
-            {
-                lvi.ForeColor = Color.PaleVioletRed;
-                subItem.ForeColor = Color.PaleVioletRed;
-            }
-
-            lvi.Text = DateTime.Now.ToString("HH:mm:ss.fff");
-            subItem.Text = message;
-
-            lvi.SubItems.Add(subItem);
-            lvi.ToolTipText = message;
-
-            log_window.Items.Insert(0, lvi);
-        }
+        logListView.Items.Insert(0, item);
     }
 }
